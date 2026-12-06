@@ -62,6 +62,7 @@
   .room .nums span { background: #f3f3f3; border-radius: 8px; padding: 3px 8px; }
   .room .nums .ok { background: #e3f4ea; color: #0f4d2c; }
   .room .nums .bad { background: #fde2e2; color: #8a1c1c; }
+  .room .rep { display: block; margin-top: 8px; background: #fde2e2; color: #8a1c1c; border-radius: 8px; padding: 6px 10px; font-size: 13px; font-weight: 700; }
   /* 단계별 묶음: 제목 + 아래 구분선 (2026-11-14 룡) */
   .stage { font-size: 16px; font-weight: 800; margin: 22px 0 12px; padding-bottom: 6px; border-bottom: 2px solid var(--s1); color: var(--s1); }
   .stage.s2 { border-bottom-color: var(--s2); color: var(--s2); }
@@ -388,7 +389,8 @@ function cardHtml(r) {
   return `<button class="room s${r.stage}" data-stage="${r.stage}" data-id="${esc(r.id)}">
     ${home.super ? `<span class="adm">관리자 ${esc(r.admin)}</span>` : ''}<div class="nm">${esc(r.name)}</div>
     <div class="nums"><span>👥 ${s.members || 0}명</span><span class="ok">이번 주 다 채움 ${s.full || 0}</span>
-    <span class="${s.risk ? 'bad' : ''}">위험 ${s.risk || 0}</span><span>오늘 기록 ${s.today || 0}</span></div></button>`;
+    <span class="${s.risk ? 'bad' : ''}">위험 ${s.risk || 0}</span><span>오늘 기록 ${s.today || 0}</span></div>
+    ${r.stage === 1 && r.round && !r.round.sent ? `<span class="rep" data-rep="${esc(r.round.name)}">📋 ${esc(r.round.name)} 기수 끝 · 결과 안 보냄 → 보내기</span>` : ''}</button>`;
 }
 // 오늘 운동 체크 칸: 1단계 = 오늘 오운완, 2단계 = 건강 기록 운동 한 줄 (기상 전이면 건강 기록에서 기상 먼저)
 function checkHtml(mine) {
@@ -466,7 +468,11 @@ function renderHome() {
   const tick = now => { const p = Math.min(1, (now - t0) / 900), el = $('cnt');
     if (!el) return; el.textContent = Math.round(total * (1 - Math.pow(1 - p, 3))); if (p < 1) requestAnimationFrame(tick); };
   requestAnimationFrame(tick);
-  $('app').querySelectorAll('.room').forEach(b => b.onclick = () => { location.hash = (b.dataset.stage === '1' ? 'room=' : 'group=') + b.dataset.id; });
+  $('app').querySelectorAll('.room').forEach(b => b.onclick = ev => {
+    // 「기수 결과 안 보냄」 줄을 누르면 그 조 화면이 열리면서 결과 사진이 바로 뜬다
+    const rp = ev.target.closest('.rep');
+    pendingRep = rp ? { room: b.dataset.id, name: rp.dataset.rep } : null;
+    location.hash = (b.dataset.stage === '1' ? 'room=' : 'group=') + b.dataset.id; });
   $('app').querySelectorAll('.addroom').forEach(box => {
     const st = +box.dataset.st, name = box.querySelector('.nName'), go = box.querySelector('.nGo');
     box.querySelector('.open').onclick = () => { box.classList.add('on'); name.focus(); };
@@ -508,6 +514,17 @@ function backBtn() { return '<button class="back" onclick="location.hash=\'\'">�
 
 /* ===== 1단계 상세: 운동방 (옛 히어로 관리자 화면) ===== */
 let room = null; // { id, name }
+let pendingRep = null; // 첫 화면 「결과 안 보냄」에서 왔으면 { room, name } → 조 화면을 열자마자 결과 사진을 띄운다
+// 그 주 결단 횟수(0 = 휴무)와 휴무 사유. 결단 바꾸기는 그 주부터 계속, 휴무는 그 주만
+function weekGoal(base, list, wk) {
+  let g = base, off = false, why = '';
+  (list || []).forEach(c => {
+    if (c.from > wk) return;
+    if (c.goal === 0) { if (c.from === wk) { off = true; why = c.reason || ''; } }
+    else { g = c.goal; if (c.from === wk) off = false; }
+  });
+  return { goal: off ? 0 : g, why };
+}
 function getWeek(weekStart, rm) {
   rm = rm || room;
   const guess = weekStart || sundayOf(new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Seoul' }));
@@ -517,20 +534,10 @@ function getWeek(weekStart, rm) {
     const days = [...Array(7)].map((_, i) => addDays(start, i));
     const changes = {};
     d.changes.forEach(c => (changes[c.name] = changes[c.name] || []).push(c));
-    const why = {}; // 이 주 휴무 사유 (이름 → 사유)
-    const goalFor = (m, wk) => {
-      let g = m.goal, off = false;
-      (changes[m.name] || []).forEach(c => {
-        if (c.from > wk) return;
-        if (c.goal === 0) { if (c.from === wk) { off = true; if (wk === start) why[m.name] = c.reason || ''; } }
-        else { g = c.goal; if (c.from === wk) off = false; }
-      });
-      return off ? 0 : g;
-    };
     const done = {};
     d.records.forEach(([name, date]) => { if (date >= days[0] && date <= days[6]) (done[name] = done[name] || {})[date] = true; });
-    const members = d.members.map(m => ({ name: m.name, goal: goalFor(m, start) }));
-    members.forEach(m => { if (!m.goal) m.why = why[m.name] || ''; });
+    const members = d.members.map(m => { const x = weekGoal(m.goal, changes[m.name], start);
+      return x.goal ? { name: m.name, goal: x.goal } : { name: m.name, goal: 0, why: x.why }; });
     return { name: d.room.name, today: d.today, weekStart: start, days, members, done, all: d.all, rounds: d.rounds, next: nextInfo(d) };
   });
 }
@@ -599,7 +606,7 @@ function renderRoom(w) {
       <h3>🌴 쉬는 중 ${off.length}명</h3>${off.map(m => row(m, 'back2', '재참가')).join('') || '<div class="who-row">없음</div>'}
       <h3>💪 참가 중 ${on.length}명</h3>${on.map(m => row(m, 'out', '빼기')).join('') || '<div class="who-row">없음</div>'}</div>
     <div class="card"><h2>🗓 기수</h2>
-      ${w.rounds.slice().reverse().map(r => `<div class="who-row"><span><b>${esc(r.name)}</b> <small>${md(r.start)}(${wd(r.start)}) ~ ${md(r.end)}(${wd(r.end)})</small></span></div>`).join('') || '<p class="sub">아직 기수가 없어요. 기수가 있어야 주차별 결과와 다음 달 응답이 나와요.</p>'}
+      ${w.rounds.slice().reverse().map(r => `<div class="who-row"><span><b>${esc(r.name)}</b> <small>${md(r.start)}(${wd(r.start)}) ~ ${md(r.end)}(${wd(r.end)})</small></span>${r.end < w.today ? `<button class="go" data-rep="${esc(r.name)}">📋 결과</button>` : ''}</div>`).join('') || '<p class="sub">아직 기수가 없어요. 기수가 있어야 주차별 결과와 다음 달 응답이 나와요.</p>'}
       <h3>➕ 새 기수</h3><div class="add3">
         <div><label for="rName">이름</label><input id="rName" placeholder="예: 12월"></div>
         <div><label for="rStart">시작 (주일)</label><input type="date" id="rStart" value="${nextStart}"></div>
@@ -632,6 +639,70 @@ function renderRoom(w) {
       .then(() => { showMsg('ok', name + ' 기수를 넣었어요.'); return loadRoom(w.weekStart); }).catch(fail)
       .finally(() => { if ($('rGo')) $('rGo').disabled = false; });
   };
+  $('app').querySelectorAll('[data-rep]').forEach(b => b.onclick = () => sendReport(room, w.rounds.find(r => r.name === b.dataset.rep), b));
+  if (pendingRep && pendingRep.room === room.id) {
+    const r = w.rounds.find(x => x.name === pendingRep.name);
+    pendingRep = null;
+    if (r) sendReport(room, r);
+  }
+}
+/* 기수 결과(2026-12-06 룡, 할 일 24217508): 끝난 기수의 사람별 완수/미완수, 미완수면 몇 주차인지 사진 한 장으로 카톡에.
+   완수 = 기수 모든 주에 그 주 결단 횟수를 채움. 휴무한 주는 빼고 센다. 지금 참가 중인 사람만 나온다(뺀 사람은 안 나옴). */
+function roundReport(rm, r) {
+  // 끝날이 토요일이 아니어도 마지막 주를 통째로 센다
+  return call('lc_room_data', { p_room: rm.id, p_from: sundayOf(r.start), p_to: addDays(sundayOf(r.end), 6) }).then(d => {
+    const changes = {}, days = {};
+    d.changes.forEach(c => (changes[c.name] = changes[c.name] || []).push(c));
+    d.records.forEach(([n, dt]) => (days[n] = days[n] || new Set()).add(dt));
+    const weeks = [];
+    for (let s = sundayOf(r.start); s <= r.end; s = addDays(s, 7)) weeks.push(s);
+    const ok = [], bad = [];
+    d.members.forEach(m => {
+      const mine = days[m.name] || new Set(), miss = [];
+      let off = 0;
+      weeks.forEach((wk, i) => {
+        const g = weekGoal(m.goal, changes[m.name], wk).goal;
+        if (!g) { off++; return; }
+        let n = 0;
+        for (let k = 0; k < 7; k++) if (mine.has(addDays(wk, k))) n++;
+        if (n < g) miss.push(i + 1);
+      });
+      (miss.length ? bad : ok).push({ name: m.name, off, miss });
+    });
+    return { room: d.room.name, round: r, weeks: weeks.length, total: d.members.length, ok, bad };
+  });
+}
+function reportHtml(p) {
+  const r = p.round;
+  const okNames = p.ok.map(x => esc(x.name) + (x.off ? '<small style="color:#4a7a5c">(휴무 ' + x.off + '주)</small>' : '')).join(', ') || '-';
+  const badBox = p.bad.length
+    ? `<div style="background:#fde2e2;border-radius:14px;padding:16px 20px"><div style="font-size:22px;font-weight:800;color:#8a1c1c">⚠️ 미완수 ${p.bad.length}명</div>
+       ${p.bad.map(x => `<div style="font-size:19px;line-height:1.7">${esc(x.name)} — ${x.miss.join('·')}주차</div>`).join('')}</div>`
+    : '<div style="background:#fff4d6;border-radius:14px;padding:16px 20px;font-size:22px;font-weight:800;color:#7a5200">🎉 모두 완수했어요!</div>';
+  return `<div style="padding:34px 38px;color:#222;font-family:'Noto Sans KR',sans-serif">
+    <div style="font-size:30px;font-weight:800">💪 ${esc(p.room)} ${esc(r.name)} 기수 결과</div>
+    <div style="font-size:17px;color:#666;margin:6px 0 22px">${md(r.start)} ~ ${md(r.end)} · ${p.weeks}주 · ${p.total}명</div>
+    <div style="background:#e3f4ea;border-radius:14px;padding:16px 20px;margin-bottom:14px"><div style="font-size:22px;font-weight:800;color:#0f4d2c">✅ 완수 ${p.ok.length}명</div>
+      <div style="font-size:19px;line-height:1.7;margin-top:4px">${okNames}</div></div>
+    ${badBox}
+    <div style="font-size:15px;color:#888;margin-top:16px">완수 = 매주 결단한 횟수를 채움 · 휴무한 주는 빼고 셉니다</div></div>`;
+}
+// 사진을 먼저 만들어 크게 보여 주고, 「카톡으로 보내기」를 눌러 공유 창이 열리면 보냄으로 적는다(첫 화면 빨간 줄이 사라짐)
+function sendReport(rm, r, btn) {
+  if (!r) return;
+  if (btn) { btn.disabled = true; btn.textContent = '만드는 중…'; }
+  return roundReport(rm, r)
+    .then(p => { $('shotArea').innerHTML = reportHtml(p); return shoot($('shotArea'), TABLE_OPT).then(c => [c, p]); })
+    .then(([c, p]) => { const url = c.toDataURL('image/png');
+      return toFile(c, p.room + '_' + r.name + '기수결과.png').then(file => ({ file, url })); })
+    .then(f => {
+      $('pvImg').src = f.url; $('pv').classList.add('show');
+      $('pvGo').onclick = () => { $('pv').classList.remove('show');
+        shareOne(f.file, f.url).then(ok => { if (!ok) return;
+          return call('lc_round_sent', { p_room: rm.id, p_name: r.name }).then(() => { home = null; showMsg('ok', '✅ ' + r.name + ' 기수 결과를 보냈어요.'); });
+        }).catch(fail); };
+    }).catch(fail)
+    .finally(() => { if (btn) { btn.disabled = false; btn.textContent = '📋 결과'; } });
 }
 function setMember(name, goal, active) {
   return call('lc_set_member', { p_room: room.id, p_name: name, p_goal: goal, p_active: active })
@@ -752,12 +823,15 @@ function sendHtml(h) {
   const rooms = h.rooms.filter(r => r.stage === 1);
   if (!rooms.length) return '';
   const today = seoulToday(), sent = sentOf(today), card = todayCard(today);
+  // 오늘 보낸 운동표 줄은 안 보인다(2026-12-06 룡 「안 보낸 방만」). 이 폰에서 보낸 것만 안다
+  const left = rooms.filter(r => !sent[r.id]);
+  if (!card && !left.length) return '';
   const line = (key, label, sub) => `<div class="who-row send-row${sent[key] ? ' sent' : ''}"><span>${label}<br><small class="sub">${sub}</small></span>
     <button class="go" data-send="${esc(key)}" disabled>준비 중…</button></div>`;
   const where = rooms.length > 1 ? `→ 카톡에서 1단계 방 ${rooms.length}개를 한 번에 골라요` : `→ ${esc(rooms[0].name)} 방`;
   return `<div class="check" id="sendBox"><h2>📤 오늘 보낼 것 <small class="sub">1단계 · 사진 한 장씩</small></h2>
     ${card ? line('card', '🖼 오늘의 카드뉴스', where) : ''}
-    ${rooms.map(r => line(r.id, '📊 ' + esc(r.name) + ' 운동표', '→ 이 방에만' + (h.super ? ' · 관리자 ' + esc(r.admin) : ''))).join('')}
+    ${left.map(r => line(r.id, '📊 ' + esc(r.name) + ' 운동표', '→ 이 방에만' + (h.super ? ' · 관리자 ' + esc(r.admin) : ''))).join('')}
     ${card ? '<details><summary class="sub">카드 미리 보기</summary><img id="cardThumb" alt="오늘의 카드뉴스" style="width:100%;max-width:360px;border-radius:12px;margin-top:8px"></details>' : ''}</div>`;
 }
 function buildSend(h) {
@@ -778,8 +852,10 @@ function buildSend(h) {
     $('pvGo').onclick = () => { $('pv').classList.remove('show'); send(); };
     const send = () => shareOne(f.file, f.url).then(ok => {
       if (!ok) return;
-      markSent(today, k); b.closest('.send-row').classList.add('sent'); ready(k);
+      markSent(today, k);
+      if (k === 'card') { b.closest('.send-row').classList.add('sent'); ready(k); } else b.closest('.send-row').remove();
       const left = box.querySelectorAll('.send-row:not(.sent)').length;
+      if (!box.querySelector('.send-row')) box.remove();
       showMsg('ok', left ? '보냈어요. 남은 것 ' + left + '개' : '✅ 오늘 보낼 것 다 보냈어요.');
     });
   };
@@ -797,7 +873,7 @@ function buildSend(h) {
     });
   }).catch(broke('card'));
   // 방마다 이번 주 운동표 (한 방씩 차례로 — 그리는 자리가 하나라서)
-  h.rooms.filter(r => r.stage === 1).forEach(r => {
+  h.rooms.filter(r => r.stage === 1 && btnOf(r.id)).forEach(r => {
     p = p.then(() => { alive(); return getWeek(null, { id: r.id, name: r.name }); })
       .then(w => { alive(); $('shotArea').innerHTML = tableHtml(w); return shoot($('shotArea'), TABLE_OPT).then(c => [c, w]); })
       .then(([c, w]) => {
@@ -927,6 +1003,7 @@ function route() {
   if (!token) return renderLogin();
   showMsg('', '');
   const h = location.hash.slice(1), m = h.match(/^(room|group)=(.+)$/);
+  if (!m || m[1] !== 'room') pendingRep = null;
   window.scrollTo(0, 0);
   const fresh = !home, ready = home ? Promise.resolve(home) : loadHome();
   ready.then(() => {
