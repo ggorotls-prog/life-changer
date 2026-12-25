@@ -603,6 +603,8 @@ function renderRoom(w) {
   state = w;
   const on = w.all.filter(m => m.active), off = w.all.filter(m => !m.active);
   const row = (m, cls, txt) => `<div class="who-row"><span>${esc(m.name)} <small>주 ${m.goal}회</small></span><span>${m.me ? '<span class="meb on">⭐ 나</span>' : ''}<button class="${cls}" data-name="${esc(m.name)}">${txt}</button></span></div>`;
+  // 참가 중인 사람의 결단은 여기서 고친다(잘못 넣은 횟수 바로잡기. 새 참가자 칸에 같은 이름을 넣는 길은 12-23에 막았다)
+  const goalSel = m => `<select class="gsel" data-name="${esc(m.name)}" aria-label="${esc(m.name)} 결단" style="width:auto;padding:2px 4px;font-size:13px">${[3, 4, 5, 6, 7].concat([3, 4, 5, 6, 7].includes(m.goal) ? [] : [m.goal]).map(n => `<option value="${n}"${n === m.goal ? ' selected' : ''}>주 ${n}회</option>`).join('')}</select>`;
   const last = w.rounds[w.rounds.length - 1];
   const nextStart = last ? addDays(last.end, 1) : sundayOf(w.today);
   $('app').innerHTML = backBtn() + `
@@ -619,7 +621,7 @@ function renderRoom(w) {
     <div class="card" id="manage"><h2>👥 참가자 관리</h2>
       <h3>➕ 새 참가자</h3><div class="add"><input type="text" id="newName" placeholder="이름"><select id="newGoal">${[3, 4, 5, 6, 7].map(n => `<option value="${n}">주 ${n}회</option>`).join('')}</select><button class="go" id="addBtn">추가</button></div>
       <h3>🌴 쉬는 중 ${off.length}명</h3>${off.map(m => row(m, 'back2', '재참가')).join('') || '<div class="who-row">없음</div>'}
-      <h3>💪 참가 중 ${on.length}명</h3>${on.map(m => row(m, 'out', '빼기')).join('') || '<div class="who-row">없음</div>'}</div>
+      <h3>💪 참가 중 ${on.length}명</h3>${on.map(m => row(m, 'out', '빼기').replace('<small>주 ' + m.goal + '회</small>', goalSel(m))).join('') || '<div class="who-row">없음</div>'}</div>
     <div class="card"><h2>🗓 기수</h2>
       ${w.rounds.slice().reverse().map(r => `<div class="who-row"><span><b>${esc(r.name)}</b> <small>${md(r.start)}(${wd(r.start)}) ~ ${md(r.end)}(${wd(r.end)})</small></span>${r.end < w.today ? `<button class="go" data-rep="${esc(r.name)}">📋 결과</button>` : ''}</div>`).join('') || '<p class="sub">아직 기수가 없어요. 기수가 있어야 주차별 결과와 다음 달 응답이 나와요.</p>'}
       <h3>➕ 새 기수</h3><div class="add3">
@@ -649,6 +651,22 @@ function renderRoom(w) {
       .then(() => { home = null; showMsg('ok', b.dataset.me === '1' ? b.dataset.name + ' = 나로 연결했어요. 첫 화면에서 한 번에 체크돼요.' : '연결을 풀었어요.'); return loadRoom(state.weekStart); }).catch(fail);
     if (b.classList.contains('back2')) return setMember(b.dataset.name, null, true);
     if (confirm(b.dataset.name + '님을 참가자에서 뺄까요? 기록은 남아요.')) setMember(b.dataset.name, null, false);
+  };
+  $('manage').onchange = ev => {
+    const s = ev.target.closest('select.gsel');
+    if (!s) return;
+    const name = s.dataset.name, goal = +s.value, old = (w.all.find(m => m.name === name) || {}).goal;
+    const back = () => { s.value = String(old); s.disabled = false; };
+    // 기본 결단은 지난 주 표에도 적용된다(이번 주부터만 바꾸는 것은 참가자가 방에서 직접)
+    if (!confirm(name + '님 결단을 주 ' + goal + '회로 고칠까요?\n지난주까지 나온 표에도 이 횟수가 적용돼요. 이번 주부터만 바꾸고 싶으면 참가자에게 방에서 직접 바꿔 달라고 해 주세요.')) return back();
+    s.disabled = true;
+    call('lc_set_member', { p_room: room.id, p_name: name, p_goal: goal, p_active: null })
+      .then(() => loadRoom(state.weekStart).then(() => {
+        const m = state.members.find(x => x.name === name); // 보고 있는 주에 실제로 적용되는 결단
+        showMsg('ok', m && m.goal !== goal
+          ? name + '님 결단을 주 ' + goal + '회로 저장했어요. 다만 ' + name + '님이 방에서 직접 고른 ' + (m.goal ? '횟수(주 ' + m.goal + '회)' : '휴무') + '를 우선으로 해서 지금 보고 있는 주의 표는 바뀌지 않아요.'
+          : name + '님 결단을 주 ' + goal + '회로 고쳤어요.');
+      }), e => { back(); fail(e); }).catch(fail);
   };
   $('rGo').onclick = () => {
     const name = $('rName').value.trim();

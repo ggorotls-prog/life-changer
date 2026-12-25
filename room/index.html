@@ -452,19 +452,25 @@ function load(weekStart, keep) {
   api('getWeek', weekStart || null).then(w => {
     if (my !== seq) return;
     loading = false;
-    if (loadErr) { loadErr = false; showMsg('', ''); }
+    if (loadErr) { loadErr = false; showMsg(failNote ? 'err' : '', failNote); } // 「저장이 안 됐어요」는 기록을 다시 받아도 남긴다
     render(w);
   }).catch(e => {
     if (my !== seq) return;
     loading = false; loadErr = true;
     const t = String(e.message || e), addr = /방 주소/.test(t); // 주소가 막힌 것은 다시 눌러도 안 되므로 안내만
-    showMsg('err', addr ? t : '기록을 못 불러왔어요. ' + t);
-    if (state) return render(state);
+    showMsg('err', addr ? t : (failNote ? failNote + ' ' : '') + '기록을 못 불러왔어요. ' + t);
+    if (state) {
+      render(state);
+      // 다른 이름의 기록을 받던 중이었으면 「불러오는 중…」에 멈추지 않게 다시 불러오기 단추를 둔다
+      if (!addr && state.who !== $('name').value) $('mine').innerHTML = '<p class="hint"><button class="go" data-act="again">다시 불러오기</button></p>';
+      return;
+    }
     $('mine').innerHTML = addr ? '<p class="hint">맞는 주소로 열면 기록이 나와요.</p>'
       : '<p class="hint"><button class="go" data-act="again">다시 불러오기</button></p>';
   });
 }
 let loadErr = false;
+let failNote = ''; // 방금 실패한 저장의 안내. 뒤이은 다시 받기가 실패하거나 성공해도 이 안내가 지워지지 않게 둔다(다음에 무엇을 누르면 비운다)
 // 화면을 켜 둔 채 날이 바뀌었으면 돌아왔을 때 날짜와 기록을 오늘로 맞춘다. 처음에 못 불러왔으면 다시 불러온다.
 function wake() {
   if (document.hidden || loading) return;
@@ -554,6 +560,7 @@ $('cheerBody').onclick = ev => {
 
 $('go').onclick = () => {
   const name = $('name').value, date = $('date').value;
+  failNote = '';
   if (!name) return showMsg('err', '이름을 골라 주세요.');
   if (!date) return showMsg('err', '날짜를 골라 주세요.');
   store.set('heroName', name);
@@ -577,10 +584,12 @@ $('go').onclick = () => {
       if (my === seq) render(w);
       if (r.already) showMsg('ok', name + '님 ' + md(date) + '은 이미 인증돼 있어요 👍');
       else { showCheer(w, name, date); $('saved').textContent = '저장됐어요 ✅'; }
-    }, () => showMsg('ok', name + '님 ' + md(date) + ' 인증은 저장됐어요 ✅ 기록은 잠시 뒤 다시 열면 나와요.'));
+    }, () => { if (my === seq) loadErr = true; showMsg('ok', name + '님 ' + md(date) + ' 인증은 저장됐어요 ✅ 기록은 잠시 뒤 다시 열면 나와요.'); }); // 돌아오면 wake가 다시 받는다
   }).catch(e => {
     if (inView) { delete mine[date]; bumpHist(st, name, wk, -1); if (again) loadErr = true; if (state === st) render(st); $('cheerPop').classList.remove('show'); }
-    showMsg('err', '저장이 안 됐어요. 다시 눌러 주세요 (' + (e.message || e) + ')');
+    const note = '저장이 안 됐어요. 다시 눌러 주세요 (' + (e.message || e) + ')';
+    if (!inView && again && my === seq) { failNote = note; load(st ? st.weekStart : null, true); } // 받던 기록을 끊고 저장했는데 실패했으면 다시 받는다(「불러오는 중…」에 안 멈추게)
+    showMsg('err', note);
   }).finally(() => { $('go').disabled = false; });
 };
 // 휴무(2026-11-27 룡): 날짜 제한 없음(전에는 화요일까지만). 사유를 먼저 고른다 — 사역·질병·기타(기타는 글로 적음).
@@ -593,6 +602,7 @@ function bumpHist(st, name, wk, n) {
 }
 // 이름을 바꾸면 그 사람 기록을 새로 받는다
 $('name').onchange = () => {
+  failNote = '';
   if ($('name').value) store.set('heroName', $('name').value);
   if (state) { render(state); load(state.weekStart, true); }
 };
@@ -600,7 +610,7 @@ $('name').onchange = () => {
 $('mine').onclick = ev => {
   const b = ev.target.closest('button');
   if (!b) return;
-  if (b.dataset.act === 'again') { showMsg('', ''); return load(null); }
+  if (b.dataset.act === 'again') { failNote = ''; showMsg('', ''); return load(state ? state.weekStart : null); }
   if (b.dataset.act === 'pick') return $('picker').classList.toggle('show');
   // 휴무 버튼은 사유 칸을 먼저 연다. 「휴무로 정하기」를 눌러야 저장한다.
   if (b.dataset.goal === '0') { $('why').classList.toggle('show'); return; }
