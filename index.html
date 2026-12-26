@@ -326,7 +326,7 @@ function rpc(fn, args) {
     .then(r => r.json().catch(() => { if (r.ok) throw new Error(NET + '. 잠시 뒤 다시 해 주세요.'); return {}; }).then(j => {
     if (!r.ok) {
       if (j.message === 'auth') { logout(true); throw new Error('다시 로그인해 주세요.'); }
-      throw new Error(j.message || '서버가 잠시 답하지 않아요. 잠시 뒤 다시 해 주세요.');
+      throw new Error(j.message || '지금 연결이 잘 안 돼요. 잠시 뒤 다시 해 주세요.');
     }
     return j;
   })).finally(() => clearTimeout(timer));
@@ -1019,7 +1019,7 @@ function loadGroup(id) {
     if (my !== nav) return;
     $('app').innerHTML = backBtn() + `
       <div class="card"><h2>🌱 ${esc(g.name)} <span class="sub">${STAGE[stage]}</span>${renameBtn()}</h2>
-        <h3 style="margin-top:4px">👥 조원 ${g.members.length}명 <span class="sub">여기 내용은 다른 곳에 옮기지 않아요</span></h3>
+        <h3 style="margin-top:4px">👥 조원 ${g.members.length}명 <span class="sub">여기 내용은 다른 곳에 옮기지 말아 주세요</span></h3>
         ${g.members.map(memberCard).join('') || '<p class="sub">아직 조원이 없어요. 아래에서 초대 코드를 만들어 보내 주세요.</p>'}</div>
       <div class="card"><details class="invbox"${g.members.length ? '' : ' open'}><summary>🎟 조원 초대하기 · 코드 ${esc(g.code || '-')}</summary>
         <label style="margin-top:10px">조원 초대 코드 (이 조는 늘 이 코드 하나 · 여러 명이 써도 돼요)</label>
