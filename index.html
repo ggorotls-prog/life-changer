@@ -13,7 +13,7 @@
 <link rel="preconnect" href="https://trlnatdkebjvgiqneulv.supabase.co" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700;800;900&display=swap">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
-<script>document.write('<script src="cards.js?t=' + Date.now() + '"><\/script>')</script>
+<script>document.write('<script src="cards.js?t=' + Date.now() + '"><\/script><script src="card-draw.js?t=' + Date.now() + '"><\/script>')</script>
 <style>
   :root {
     --red: #e06666; --pink: #f4cccc; --done: #f9cb9c; --zero: #b7e1cd; --left: #e69138;
@@ -173,21 +173,6 @@
   .send-row { gap: 10px; } .send-row button { flex: none; min-width: 96px; } .send-row.sent > span { opacity: .55; }
   #sendBox details { margin-top: 10px; }
   .modal img + img { margin-top: 8px; }
-  /* 2026-12-27 룡: 그림은 오른쪽 위에 작게, 위 연분홍 → 아래 흰색(검은 제목 위에서 끝남). html2canvas가 못 그리는 mask·blend는 쓰지 않는다 */
-  .cn { width: 540px; height: 675px; box-sizing: border-box; position: relative; overflow: hidden; background: #fff; color: #2b1a16;
-        font-family: 'Noto Sans KR', sans-serif; letter-spacing: -.03em; word-break: keep-all; }
-  .cn-dot { display: inline-block; font-style: normal; }
-  .cn-im { position: absolute; right: 10px; top: 24px; width: 265px; height: 265px; }
-  .cn-top { position: absolute; left: 36px; top: 30px; font-size: 14px; font-weight: 700; color: #b5523f; }
-  .cn-big { position: absolute; left: 34px; top: 35px; height: 275px; display: flex; align-items: center; font-size: 59px; font-weight: 900; line-height: 1.16; color: #d7263d; letter-spacing: -.05em; white-space: nowrap; }
-  .cn-t { position: absolute; left: 36px; right: 36px; top: 326px; font-size: 27px; font-weight: 900; line-height: 1.32; text-wrap: balance; }
-  .cn-b { position: absolute; left: 36px; font-size: 17px; font-weight: 500; line-height: 1.78; color: #4a352d; }
-  .cn-b .ln { display: block; white-space: nowrap; } /* 한 문장 = 한 줄(2026-11-27 룡) */
-  .cn-do { position: absolute; left: 36px; right: 36px; top: 548px; height: 68px; box-sizing: border-box; background: #d7263d; color: #fff; border-radius: 17px; padding: 0 18px; display: flex; gap: 14px; align-items: center; }
-  .cn-box { flex: none; width: 29px; height: 29px; box-sizing: border-box; border: 2.5px solid #fff; border-radius: 7.5px; }
-  .cn-do b { display: block; font-size: 12.5px; font-weight: 700; color: #ffe4dc; }
-  .cn-do .cn-m { display: inline-block; font-size: 20px; font-weight: 900; line-height: 1.3; white-space: nowrap; }
-  .cn-s { position: absolute; left: 36px; right: 36px; top: 628px; font-size: 10.5px; font-weight: 500; line-height: 1.45; color: #8a6a5e; }
   .foot { font-size: 12px; color: var(--sub); }
   /* 2단계 조 화면(2026-11-20 룡 「폰에서 혼잡」): 조원마다 한 장. 요약 4칸 + 최근 피드백, 표는 펼쳐 본다 */
   .mem { border-top: 1px solid #eee; padding: 12px 0; }
@@ -770,62 +755,6 @@ function freshen() {
   }).catch(() => {});
 }
 document.addEventListener('visibilitychange', freshen); freshen();
-// 줄을 세워 두고 하루에 한 장씩 꺼내 맨 뒤로 보낸다. 쉬는 날에는 회사 그림(w)이 아닌 첫 장을 꺼낸다(2026-12-27 룡).
-// 날짜만으로 정해지므로 누가 언제 열어도 같은 카드다. 12/27까지는 옛 방식(날짜 순서대로).
-function todayCard(today) {
-  const list = window.CARDS1 || [], off = window.CARD_HOLIDAYS || [];
-  if (!list.length) return null;
-  const day = s => { const p = s.split('-').map(Number); return Date.UTC(p[0], p[1] - 1, p[2]) / 864e5; };
-  const n = day(today), start = day('2026-12-28'), at = d => (((d - day('2026-11-15')) % list.length) + list.length) % list.length;
-  if (n < start) return list[at(n)];
-  const line = list.map((_, i) => list[(at(start) + i) % list.length]);
-  let c;
-  for (let d = start; d <= n; d++) {
-    const t = new Date(d * 864e5), rest = t.getUTCDay() % 6 === 0 || off.includes(t.toISOString().slice(0, 10));
-    const k = rest ? Math.max(0, line.findIndex(x => !x.w)) : 0;
-    c = line.splice(k, 1)[0]; line.push(c);
-  }
-  return c;
-}
-// 근거 줄: 「학술지 연도 · 저자 · 대상 · PubMed 번호」 — 이 연구에서 나온 숫자임을 분명히(2026-11-14 룡)
-function srcLine(c) {
-  const parts = (c.s || '').split(' · '), cite = parts.pop();
-  return cite + (parts.length ? ' · ' + parts.join(' · ') : '') + (c.p ? ' · PubMed ' + c.p : '');
-}
-// 여러 방에 같은 카드가 가므로 방 이름은 넣지 않는다
-function cardNewsHtml(c) {
-  // 가운뎃점을 따로 감싸지 않으면 사진으로 만들 때 점 뒤가 벌어진다
-  const dot = x => x.replace(/·/g, '<i class="cn-dot">·</i>');
-  return dot(`<div class="cn" style="background:linear-gradient(180deg, ${c.c || '#fdebe3'} 0px, ${c.c || '#fdebe3'} 272px, #ffffff 317px, #ffffff 675px)">
-    ${c.i ? `<img class="cn-im" src="${esc(c.i)}" alt="">` : ''}
-    <div class="cn-top">💪 운동방 · 오늘의 한 장</div>
-    <div class="cn-big"><div>${esc(c.h || c.n).split('\n').join('<br>')}</div></div>
-    <div class="cn-t">${esc(c.t)}</div>
-    <div class="cn-b">${esc(c.b).split('\n').map(x => '<span class="ln">' + x + '</span>').join('')}</div>
-    <div class="cn-do"><i class="cn-box"></i><div><b>오늘 오후 미션 · 끝내면 오운완 인증 ✅</b><span class="cn-m">${esc(c.d)}</span></div></div>
-    <div class="cn-s">📚 ${esc(srcLine(c))}</div>
-    </div>`);
-}
-// 카드 그림과 글꼴을 다 받은 뒤에 폭을 잰다. 그림을 못 받으면 그림만 빼고 카드는 그대로 나간다.
-function cardReady(c) {
-  const el = $('cardArea').firstElementChild, im = el.querySelector('.cn-im'), all = c.n + c.t + c.b + c.d;
-  return Promise.all([
-    im ? im.decode().catch(() => im.remove()) : 0,
-    ...['500 17px', '700 14px', '900 59px'].map(f => document.fonts.load(f + ' "Noto Sans KR"', all + '운동방오늘의한장오후미션끝내면오운완인증').catch(() => {})),
-  ]).then(() => document.fonts.ready);
-}
-// 넘치는 글자만 조금씩 줄인다: 큰 글자는 그림에 안 닿게, 제목은 두 줄까지, 설명은 한 문장 = 한 줄, 미션은 한 줄
-function fitCard() {
-  const el = $('cardArea').firstElementChild;
-  if (!el) return;
-  const q = s => el.querySelector(s), b = q('.cn-b'), t = q('.cn-t'), g = q('.cn-big'), m = q('.cn-m');
-  const shrink = (x, from, to, over) => { for (let f = from; f > to && over(); ) x.style.fontSize = (f -= .5) + 'px'; };
-  shrink(g, 59, 35, () => g.offsetWidth > 235);
-  shrink(t, 27, 20, () => t.offsetHeight > 75);
-  b.style.top = t.offsetTop + t.offsetHeight + 12 + 'px';
-  shrink(b, 17, 12, () => b.offsetWidth > 468 || b.offsetTop + b.offsetHeight > 542);
-  shrink(m, 20, 14, () => m.offsetWidth > 385);
-}
 const toFile = (c, name) => new Promise(ok => c.toBlob(b => ok(new File([b], name, { type: 'image/png' })), 'image/png'));
 const shoot = (el, opt) => document.fonts.ready.then(() => html2canvas(el, opt));
 const TABLE_OPT = { scale: 2, backgroundColor: '#ffffff', windowWidth: 1000 };
@@ -889,7 +818,7 @@ const sendFiles = {}; // 'card' 또는 방 id → { file, url }
 function sendHtml(h) {
   const rooms = h.rooms.filter(r => r.stage === 1);
   if (!rooms.length) return '';
-  const today = seoulToday(), sent = sentOf(today), card = todayCard(today);
+  const today = seoulToday(), sent = sentOf(today), card = CardNews.pick(today);
   // 오늘 보낸 운동표 줄은 안 보인다(2026-12-06 룡 「안 보낸 방만」). 이 폰에서 보낸 것만 안다
   const left = rooms.filter(r => !sent[r.id]);
   if (!card && !left.length) return '';
@@ -928,11 +857,8 @@ function buildSend(h) {
     });
   };
   let p = Promise.resolve();
-  const card = todayCard(today);
-  if (card) p = p.then(() => {
-    $('cardArea').innerHTML = cardNewsHtml(card);
-    return cardReady(card).then(() => { fitCard(); return shoot($('cardArea').firstElementChild, { scale: 2, backgroundColor: null }); });
-  }).then(c => {
+  const card = CardNews.pick(today);
+  if (card) p = p.then(() => CardNews.make($('cardArea'), today)).then(c => {
     alive(); const url = c.toDataURL('image/png');
     return toFile(c, '오늘의한장_' + md(today).replace('/', '-') + '.png').then(file => {
       sendFiles.card = { file, url }; const t = $('cardThumb'); if (t) t.src = url; ready('card');
