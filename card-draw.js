@@ -74,7 +74,7 @@ function fitCard(el) {
   if (!el) return;
   const q = s => el.querySelector(s), b = q('.ck-b'), t = q('.ck-t'), g = q('.ck-big'), m = q('.ck-m');
   const shrink = (x, from, to, over) => { for (let f = from; f > to && over(); ) x.style.fontSize = (f -= .5) + 'px'; };
-  shrink(g, 59, 35, () => g.offsetWidth > 235);
+  shrink(g, 59, 35, () => g.offsetWidth > 216);
   shrink(t, 27, 20, () => t.offsetHeight > 75);
   b.style.top = t.offsetTop + t.offsetHeight + 12 + 'px';
   shrink(b, 17, 12, () => b.offsetWidth > 468 || b.offsetTop + b.offsetHeight > 542);
