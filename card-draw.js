@@ -26,14 +26,14 @@ css.textContent = `
 `;
 document.head.appendChild(css);
 // 줄을 세워 두고 하루에 한 장씩 꺼내 맨 뒤로 보낸다. 쉬는 날에는 회사 그림(o)이 아닌 첫 장을 꺼낸다(2026-12-27 룡).
-// 날짜만으로 정해지므로 누가 언제 열어도 같은 카드다. 12/27까지는 옛 방식(날짜 순서대로).
+// 날짜만으로 정해지므로 누가 언제 열어도 같은 카드다. 12/26까지는 옛 방식(날짜 순서대로). 12/27(일)은 회사 그림(7번)이 이미 나가서 7번을 맨 뒤로 보내고 다음 장부터 줄을 세웠다.
 function todayCard(today) {
   const list = window.CARDS1 || [], off = window.CARD_HOLIDAYS || [];
   if (!list.length) return null;
   const day = s => { const p = s.split('-').map(Number); return Date.UTC(p[0], p[1] - 1, p[2]) / 864e5; };
-  const n = day(today), start = day('2026-12-28'), at = d => (((d - day('2026-11-15')) % list.length) + list.length) % list.length;
+  const n = day(today), start = day('2026-12-27'), at = d => (((d - day('2026-11-15')) % list.length) + list.length) % list.length;
   if (n < start) return list[at(n)];
-  const line = list.map((_, i) => list[(at(start) + i) % list.length]);
+  const line = list.map((_, i) => list[(at(start) + 1 + i) % list.length]);
   let c;
   for (let d = start; d <= n; d++) {
     const t = new Date(d * 864e5), rest = t.getUTCDay() % 6 === 0 || off.includes(t.toISOString().slice(0, 10));
