@@ -11,7 +11,9 @@
 <link rel="icon" href="icon-192.png">
 <link rel="apple-touch-icon" href="icon-192.png">
 <link rel="preconnect" href="https://trlnatdkebjvgiqneulv.supabase.co" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700;800;900&display=swap">
+<!-- 글꼴은 늦게 와도 화면이 먼저 뜬다(2026-12-31): 화면을 막지 않게 받아 두고, 오면 입힌다. 그림(사진·표)을 그리는 곳은 fontIn을 기다린 뒤 그린다(길어야 8초, 그때까지 안 오면 글꼴 줄을 빼서 사진 만들기가 멈추지 않게 한다) -->
+<script>window.fontIn = new Promise(function (ok) { window.fontOk = ok; setTimeout(function () { var l = document.getElementById('fontCss'); if (l && l.media === 'print') l.remove(); ok(); }, 8000); });</script>
+<link id="fontCss" rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700;800;900&display=swap" media="print" onload="this.media='all'; window.fontOk && fontOk()" onerror="window.fontOk && fontOk()">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
 <script>document.write('<script src="cards.js?t=' + Date.now() + '"><\/script><script src="card-draw.js?t=' + Date.now() + '"><\/script>')</script>
 <style>
@@ -756,7 +758,7 @@ function freshen() {
 }
 document.addEventListener('visibilitychange', freshen); freshen();
 const toFile = (c, name) => new Promise(ok => c.toBlob(b => ok(new File([b], name, { type: 'image/png' })), 'image/png'));
-const shoot = (el, opt) => document.fonts.ready.then(() => html2canvas(el, opt));
+const shoot = (el, opt) => fontIn.then(() => document.fonts.ready).then(() => html2canvas(el, opt));
 const TABLE_OPT = { scale: 2, backgroundColor: '#ffffff', windowWidth: 1000 };
 // 보내려는 이미지는 공유 창이 먼저다. 공유 창이 안 열릴 때만 이 창을 띄우고 이유를 보여 준다(2026-11-16 룡: 「내려받기가 나와」).
 // 카톡 안에서 연 화면은 공유 창이 없어 크롬으로 넘긴다. PC에서만 내려받기.
