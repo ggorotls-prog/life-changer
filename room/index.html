@@ -73,6 +73,7 @@
   /* 전체 표·참가자 관리는 관리자 주소에서만 */
   /* 결단 바꾸기 + 기수 주차별 결과 */
   .goalrow { display: flex; justify-content: center; align-items: center; gap: 10px; margin-top: 16px; font-size: 15px; }
+  .chg:disabled { opacity: .5; }
   .goalrow .chg { background: #eee; color: var(--ink); padding: 6px 12px; font-size: 14px; }
   .picker { display: none; text-align: center; margin-top: 10px; }
   .picker.show { display: block; }
@@ -421,6 +422,10 @@ function renderMine(w) {
          '<p>횟수는 <b>이번 주부터 계속</b>, 휴무는 <b>이번 주만</b> 적용돼요.<br>휴무는 사유를 골라야 정해져요. 사유는 조장만 봐요.</p></div>';
   }
 
+  // 다음 달 도전/쉼을 고른 뒤에도 본인이 바꾼다(2026-12-31 룡 「클로드 없이도 모든 기능을」). 이번 주를 볼 때만
+  const nx = w.next && w.next.choices[me];
+  if (nx && w.days.indexOf(w.today) >= 0) h += '<div class="goalrow" id="nextRow">' + esc(w.next.label) + ' <b>' + (nx === 'go' ? '💪 도전' : '🌴 쉼') + '</b>' + nextBtn(nx) + '</div>';
+
   // 이번 기수 주차별 결과
   const hist = w.round && w.hist && w.hist[me];
   if (hist && hist.length) {
@@ -540,21 +545,37 @@ function showCheer(w, name, date) {
   $('cheerOk').hidden = !!ask; // 물을 때는 답해야 닫힌다
   $('cheerPop').classList.add('show');
 }
-// 다음 달 응답: 화면 먼저 바꾸고 뒤에서 저장, 실패하면 되돌려 다시 묻는다.
+// 다음 달 응답: 화면 먼저 바꾸고 뒤에서 저장, 실패하면 되돌린다. 고른 뒤에도 반대로 바꿀 수 있다(축하 창과 내 기록 두 곳).
+let nextSaving = false; // 저장하는 동안은 단추를 잠근다(빨리 두 번 눌러 순서가 뒤바뀌지 않게)
+function nextBtn(c) {
+  return '<button class="chg" data-next="' + (c === 'go' ? 'rest' : 'go') + '"' + (nextSaving ? ' disabled' : '') + '>' + (nextSaving ? '저장 중…' : c === 'go' ? '쉼으로 바꾸기' : '도전으로 바꾸기') + '</button>';
+}
+function saveNext(choice, paint, fail) {
+  if (nextSaving || !state || !state.next) return;
+  const name = $('name').value, st = state, n = st.next, before = n.choices[name];
+  if (!name) return;
+  cutLoad(); // 받던 옛 답이 방금 고른 것을 덮지 않게. 저장이 끝나면 다시 받는다
+  nextSaving = true; n.choices[name] = choice; render(st); paint();
+  rpc('hero_set_next', { p_room: P_ROOM, p_name: name, p_round: n.round, p_choice: choice }).then(() => {
+    nextSaving = false; render(state); paint();
+    load(state.weekStart, true);
+  }, e => {
+    nextSaving = false; loadErr = true;
+    if (before) n.choices[name] = before; else delete n.choices[name];
+    render(state); fail(e);
+  });
+}
 $('cheerBody').onclick = ev => {
   const b = ev.target.closest('button[data-next]');
-  if (!b || !state.next) return;
-  const name = $('name').value, n = state.next, choice = b.dataset.next, box = $('ask'), before = box.innerHTML;
-  n.choices[name] = choice;
-  render(state);
-  box.textContent = n.label + (choice === 'go' ? '도 화이팅입니다 💪' : '은 쉬는 걸로 받았어요 🌴');
-  $('cheerOk').hidden = false;
-  rpc('hero_set_next', { p_room: P_ROOM, p_name: name, p_round: n.round, p_choice: choice }).catch(e => {
-    delete n.choices[name];
-    render(state);
-    box.innerHTML = before + '<div class="msg err">저장이 안 됐어요. 다시 눌러 주세요</div>';
+  if (!b || !state || !state.next) return;
+  const n = state.next, choice = b.dataset.next, box = $('ask'), before = box.innerHTML, first = !n.choices[$('name').value];
+  saveNext(choice, () => {
+    box.innerHTML = esc(n.label) + (choice === 'go' ? '도 화이팅입니다 💪' : '은 쉬는 걸로 받았어요 🌴') + '<div style="margin-top:10px">' + nextBtn(choice) + '</div>';
+    $('cheerOk').hidden = false;
+  }, () => {
+    box.innerHTML = before.replace(/<div class="msg err">.*?<\/div>/, '') + '<div class="msg err">저장이 안 됐어요. 다시 눌러 주세요</div>';
     if (!$('cheerBody').contains(box)) return; // 그 사이 다른 창이 떴으면 다음 인증 때 다시 묻는다
-    $('cheerOk').hidden = true; $('cheerPop').classList.add('show'); // 창을 이미 닫았어도 알려 준다
+    $('cheerOk').hidden = first; $('cheerPop').classList.add('show'); // 창을 이미 닫았어도 알려 준다. 처음 묻는 것이면 답해야 닫힌다
   });
 };
 
@@ -611,6 +632,7 @@ $('mine').onclick = ev => {
   const b = ev.target.closest('button');
   if (!b) return;
   if (b.dataset.act === 'again') { failNote = ''; showMsg('', ''); return load(state ? state.weekStart : null); }
+  if (b.dataset.next) { showMsg('', ''); return saveNext(b.dataset.next, () => {}, e => showMsg('err', '저장이 안 됐어요. 다시 눌러 주세요 (' + (e.message || e) + ')')); }
   if (b.dataset.act === 'pick') return $('picker').classList.toggle('show');
   // 휴무 버튼은 사유 칸을 먼저 연다. 「휴무로 정하기」를 눌러야 저장한다.
   if (b.dataset.goal === '0') { $('why').classList.toggle('show'); return; }
